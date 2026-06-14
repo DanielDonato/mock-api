@@ -17,6 +17,11 @@ export interface RuleRow {
   is_active: boolean;
 }
 
+function pathPrefix(path: string): string {
+  const first = path.split('/').filter(Boolean)[0] ?? '';
+  return first.startsWith(':') ? '' : first;
+}
+
 export async function connectScylla(retries = 10, delayMs = 3000): Promise<void> {
   client = new Client({ contactPoints, localDataCenter, protocolOptions: { port } });
 
@@ -61,4 +66,43 @@ export async function getRulesByPrefix(pathPrefix: string, method: string): Prom
     { prepare: true }
   );
   return result.rows as unknown as RuleRow[];
+}
+
+export async function putRule(rule: {
+  id: string;
+  name: string;
+  method: string;
+  path: string;
+  statusCode: number;
+  responseBody: unknown;
+  responseHeaders: Record<string, string> | null;
+  delay: number;
+  isActive: boolean;
+}): Promise<void> {
+  await client.execute(
+    `INSERT INTO mock.rules
+       (path_prefix, method, id, name, path, status_code, response_body, response_headers, delay, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      pathPrefix(rule.path),
+      rule.method.toUpperCase(),
+      rule.id,
+      rule.name,
+      rule.path,
+      rule.statusCode,
+      rule.responseBody !== undefined ? JSON.stringify(rule.responseBody) : null,
+      rule.responseHeaders ? JSON.stringify(rule.responseHeaders) : null,
+      rule.delay,
+      rule.isActive,
+    ],
+    { prepare: true }
+  );
+}
+
+export async function removeRule(rule: { id: string; path: string; method: string }): Promise<void> {
+  await client.execute(
+    'DELETE FROM mock.rules WHERE path_prefix = ? AND method = ? AND id = ?',
+    [pathPrefix(rule.path), rule.method.toUpperCase(), rule.id],
+    { prepare: true }
+  );
 }

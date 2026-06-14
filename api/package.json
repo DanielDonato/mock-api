@@ -2,16 +2,19 @@
   "name": "@api-mock/api",
   "version": "1.0.0",
   "scripts": {
-    "dev": "prisma db push && ts-node-dev --respawn --transpile-only src/index.ts",
+    "dev": "prisma db push && ts-node-dev -r dotenv/config --respawn --transpile-only src/index.ts",
+    "dev:server": "ts-node-dev -r dotenv/config --respawn --transpile-only src/index.ts",
+    "db:push": "prisma db push && prisma generate",
     "build": "tsc",
     "start": "node dist/index.js"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",
-    "cassandra-driver": "^4.7.2",
     "cors": "^2.8.5",
+    "dotenv": "^17.4.2",
     "express": "^4.21.2",
+    "ioredis": "^5.6.1",
     "pg": "^8.13.1"
   },
   "devDependencies": {

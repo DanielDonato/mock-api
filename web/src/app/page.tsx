@@ -15,6 +15,12 @@ interface MockRule {
   isActive: boolean;
 }
 
+interface BodyField {
+  id: string;
+  key: string;
+  value: string;
+}
+
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 const emptyForm = {
@@ -22,19 +28,23 @@ const emptyForm = {
   method: 'GET',
   path: '',
   statusCode: 200,
-  responseBody: '{}',
   delay: 0,
   isActive: true,
 };
 
+function newField(): BodyField {
+  return { id: crypto.randomUUID(), key: '', value: '' };
+}
+
 function methodBadge(method: string) {
-  const cls = `badge badge-${method.toLowerCase()}`;
-  return <span className={cls}>{method}</span>;
+  return <span className={`badge badge-${method.toLowerCase()}`}>{method}</span>;
 }
 
 export default function Home() {
   const [rules, setRules] = useState<MockRule[]>([]);
   const [form, setForm] = useState(emptyForm);
+  const [bodyFields, setBodyFields] = useState<BodyField[]>([newField()]);
+  const [tokens, setTokens] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -43,28 +53,49 @@ export default function Home() {
     if (res.ok) setRules(await res.json());
   }
 
-  useEffect(() => { fetchRules(); }, []);
+  async function fetchTokens() {
+    const res = await fetch(`${API_URL}/tokens`);
+    if (res.ok) setTokens(await res.json());
+  }
+
+  useEffect(() => {
+    fetchRules();
+    fetchTokens();
+  }, []);
+
+  function addField() {
+    setBodyFields((prev) => [...prev, newField()]);
+  }
+
+  function removeField(id: string) {
+    setBodyFields((prev) => prev.filter((f) => f.id !== id));
+  }
+
+  function updateField(id: string, part: 'key' | 'value', val: string) {
+    setBodyFields((prev) => prev.map((f) => (f.id === id ? { ...f, [part]: val } : f)));
+  }
+
+  function buildResponseBody(): Record<string, string> {
+    const obj: Record<string, string> = {};
+    for (const field of bodyFields) {
+      if (field.key.trim()) obj[field.key.trim()] = field.value;
+    }
+    return obj;
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     setSaving(true);
-    try {
-      JSON.parse(form.responseBody); // validate JSON
-    } catch {
-      setError('Response body must be valid JSON');
-      setSaving(false);
-      return;
-    }
-    const payload = { ...form, responseBody: JSON.parse(form.responseBody) };
     const res = await fetch(`${API_URL}/rules`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...form, responseBody: buildResponseBody() }),
     });
     setSaving(false);
     if (res.ok) {
       setForm(emptyForm);
+      setBodyFields([newField()]);
       fetchRules();
     } else {
       setError('Failed to create rule');
@@ -105,7 +136,7 @@ export default function Home() {
             </div>
             <div className="form-group">
               <label>Path</label>
-              <input required value={form.path} onChange={(e) => setForm({ ...form, path: e.target.value })} placeholder="/api/users/:id" />
+              <input required value={form.path} onChange={(e) => setForm({ ...form, path: e.target.value })} placeholder="/api/users" />
             </div>
             <div className="form-group" style={{ maxWidth: 100 }}>
               <label>Status</label>
@@ -116,10 +147,51 @@ export default function Home() {
               <input type="number" value={form.delay} onChange={(e) => setForm({ ...form, delay: Number(e.target.value) })} />
             </div>
           </div>
+
           <div className="form-group">
-            <label>Response Body (JSON)</label>
-            <textarea rows={4} value={form.responseBody} onChange={(e) => setForm({ ...form, responseBody: e.target.value })} />
+            <div className="body-builder-header">
+              <label>Response Body</label>
+              <button type="button" className="btn-ghost" onClick={addField}>+ Add field</button>
+            </div>
+
+            <datalist id="token-list">
+              {tokens.map((t) => (
+                <option key={t} value={`{{${t}}}`} />
+              ))}
+            </datalist>
+
+            <div className="body-builder">
+              {bodyFields.length === 0 ? (
+                <p className="body-builder-empty">No fields — click "+ Add field" to start.</p>
+              ) : (
+                bodyFields.map((field) => (
+                  <div key={field.id} className="body-field-row">
+                    <input
+                      className="field-key"
+                      value={field.key}
+                      onChange={(e) => updateField(field.id, 'key', e.target.value)}
+                      placeholder="key"
+                    />
+                    <span className="field-sep">:</span>
+                    <input
+                      className="field-value"
+                      list="token-list"
+                      value={field.value}
+                      onChange={(e) => updateField(field.id, 'value', e.target.value)}
+                      placeholder="value or {{token}}"
+                    />
+                    <button
+                      type="button"
+                      className="btn-remove"
+                      onClick={() => removeField(field.id)}
+                      title="Remove field"
+                    >×</button>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
+
           {error && <p style={{ color: 'red', fontSize: '0.875rem', marginBottom: '0.5rem' }}>{error}</p>}
           <button className="btn-primary" type="submit" disabled={saving}>
             {saving ? 'Saving…' : 'Create Rule'}
@@ -152,12 +224,8 @@ export default function Home() {
                   <td><code>{r.path}</code></td>
                   <td>{r.statusCode}</td>
                   <td>{r.delay}ms</td>
-                  <td>
-                    <input type="checkbox" checked={r.isActive} onChange={() => handleToggle(r)} />
-                  </td>
-                  <td>
-                    <button className="btn-danger" onClick={() => handleDelete(r.id)}>Delete</button>
-                  </td>
+                  <td><input type="checkbox" checked={r.isActive} onChange={() => handleToggle(r)} /></td>
+                  <td><button className="btn-danger" onClick={() => handleDelete(r.id)}>Delete</button></td>
                 </tr>
               ))}
             </tbody>

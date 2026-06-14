@@ -1,8 +1,11 @@
 import { config } from 'dotenv';
-config({ path: '../../.env' });
 import express, { Request, Response } from 'express';
 import { connectScylla } from './lib/scylla';
+import { startRuleConsumer } from './lib/redis';
 import { matchRule } from './matcher';
+import { interpolate } from './lib/interpolate';
+
+config();
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -30,11 +33,12 @@ app.all('*', async (req: Request, res: Response) => {
     }
   }
 
-  res.status(rule.statusCode).json(rule.responseBody ?? null);
+  res.status(rule.statusCode).json(interpolate(rule.responseBody) ?? null);
 });
 
 connectScylla()
   .then(() => {
+    startRuleConsumer();
     app.listen(PORT, () => {
       console.log(`Mock server listening on port ${PORT}`);
     });

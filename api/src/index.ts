@@ -1,9 +1,8 @@
-import { config } from 'dotenv';
-config({ path: '../../.env' });
 import express from 'express';
 import cors from 'cors';
-import { connectScylla } from './lib/scylla';
+import { getRedisClient } from './lib/redis';
 import { rulesRouter } from './routes/rules';
+import { tokensRouter } from './routes/tokens';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -16,14 +15,10 @@ app.get('/health', (_req, res) => {
 });
 
 app.use('/rules', rulesRouter);
+app.use('/tokens', tokensRouter);
 
-connectScylla()
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(`API server listening on port ${PORT}`);
-    });
-  })
-  .catch((err) => {
-    console.error('Failed to connect to ScyllaDB:', err);
-    process.exit(1);
-  });
+getRedisClient();
+
+app.listen(PORT, () => {
+  console.log(`API server listening on port ${PORT}`);
+});
